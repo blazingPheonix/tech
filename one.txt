@@ -1,0 +1,2104 @@
+Skip to content
+
+This is a copy of a conversation between ChatGPT & Anonymous.
+You said:
+In the context of technothon i am planning a project that will automate the reporting and monitoring of address vulnerabilities. I intend to pull reports from Nessus trivy and black duck and display them using monitoring stack. I want all bells and whistles and a clear heat map and also learning from rhel website what is fixed and flag false positives 
+ChatGPT said:
+
+Got it. You’re essentially aiming for a centralized vulnerability management and reporting system that automates pulling data from multiple sources, correlates it, visualizes risk, and integrates remediation guidance. Here’s a detailed breakdown of how to structure this project for a technothon, including bells and whistles:
+1. Core Objectives
+
+    Automated Vulnerability Collection
+
+        Pull scan results from Nessus, Trivy, and Black Duck.
+
+        Normalize the reports to a unified schema (CVEs, severity, affected assets, timestamps).
+
+    Real-Time Monitoring & Visualization
+
+        Display a dashboard with heat maps, trends, and risk scores.
+
+        Heat maps could represent:
+
+            Severity vs. affected assets
+
+            Vulnerability age vs. patch status
+
+            Vulnerability type distribution (OS, libraries, container, licenses)
+
+    Remediation Guidance & Learning
+
+        Pull data from RHEL advisories or CVE databases.
+
+        Identify whether vulnerabilities have fixes or mitigations.
+
+        Optionally flag false positives using rules or historical data.
+
+2. Data Ingestion Layer
+
+    Sources
+
+        Nessus → JSON/CSV exports or API.
+
+        Trivy → JSON outputs.
+
+        Black Duck → API for software composition analysis (SCA) and license risks.
+
+    Pipeline
+
+        A scheduled cron job or a Kafka/RabbitMQ stream for ingestion.
+
+        Transform each scan to a common vulnerability schema:
+
+        {
+          "id": "CVE-2025-XXXXX",
+          "severity": "Critical/High/Medium/Low",
+          "asset": "hostname/container/image",
+          "source": "Nessus/Trivy/Black Duck",
+          "first_detected": "timestamp",
+          "last_seen": "timestamp",
+          "status": "Unresolved/Fixed/False Positive",
+          "fix_info": "URL to advisory"
+        }
+
+3. Backend & Storage
+
+    Database options:
+
+        ElasticSearch → For search and visualization.
+
+        PostgreSQL → For structured queries, trends, and audit.
+
+    Optional: Redis for caching and real-time alerts.
+
+4. Dashboard & Visualization
+
+    Tech Stack
+
+        Grafana → Heat maps, trend lines, alerts.
+
+        Kibana → For ELK stack-based visualization if you use ElasticSearch.
+
+    Features
+
+        Asset-wise and severity-wise heat maps.
+
+        Vulnerability trend over time.
+
+        Drill-down for individual CVEs.
+
+        Alerts for critical vulnerabilities.
+
+        Integration with Slack/Teams for notifications.
+
+5. Remediation & Learning Layer
+
+    RHEL/OS/Package advisories
+
+        Use Red Hat Security Data API or scraping advisories to automatically check if CVEs are patched.
+
+    False Positive Detection
+
+        Flag items as false positives if:
+
+            CVE is not applicable to detected package version.
+
+            CVE was already fixed.
+
+        Could use a rules engine or lightweight ML model.
+
+6. Optional Bells and Whistles
+
+    Predictive Vulnerability Risk
+
+        Use historical data to predict which assets are at higher risk.
+
+    Container & Code Insights
+
+        Map vulnerabilities to containers/images and source repos.
+
+    Role-Based Access Control
+
+        Admin vs. developer views.
+
+    Automated Reports
+
+        PDF/HTML reports for management.
+
+    API Integration
+
+        For CI/CD pipelines to block deployments with critical vulnerabilities.
+
+7. Proposed Architecture
+
+[Scan Tools] --> [Ingestion Layer] --> [Normalization & DB]
+                                  \
+                                   --> [Remediation & Learning Layer]
+                                          \
+                                           --> [Visualization & Dashboard]
+                                                   \
+                                                    --> [Alerts / Reports / API]
+
+8. Technothon Focus Points
+
+    Innovation: False positive detection, heat map with risk prioritization.
+
+    Complexity: Multiple scan tools and automated remediation insights.
+
+    Visual Appeal: Interactive dashboards, color-coded severity, and trend heat maps.
+
+    Impact: Helps organizations act on vulnerabilities faster with context-aware guidance.
+
+If you want, I can draft a step-by-step implementation plan with suggested tools, scripts, and dashboards tailored for a 3–5 day hackathon setup so you can practically demonstrate it.
+
+Do you want me to do that?
+You said:
+Yes
+ChatGPT said:
+
+Perfect. Here’s a step-by-step implementation plan for your technothon project, structured to be achievable in 3–5 days while maximizing visual impact and functionality. I’ve broken it down by day, including tools, scripts, and dashboard setup.
+Day 1: Setup & Data Collection
+
+Objectives:
+
+    Prepare your environment.
+
+    Get data flowing from Nessus, Trivy, and Black Duck.
+
+Steps:
+
+    Environment
+
+        Use Docker or Podman to run services locally.
+
+        Required images:
+
+            Grafana
+
+            Elasticsearch
+
+            Kibana (optional)
+
+            Trivy (CLI)
+
+            Nessus (or Nessus Essentials)
+
+            Black Duck (Hub API access or trial)
+
+    Pull Scan Data
+
+        Trivy: trivy image <image_name> --format json -o trivy.json
+
+        Nessus: Export scans as JSON or use API to pull reports.
+
+        Black Duck: Use the REST API to get component scan results.
+
+    Normalize Data
+
+        Write a Python script to convert each tool’s JSON into a common schema:
+
+        {
+          "cve": "CVE-2025-XXXXX",
+          "severity": "Critical",
+          "asset": "server/container",
+          "source": "Nessus/Trivy/Black Duck",
+          "first_seen": "2025-09-03T10:00:00Z",
+          "status": "Unresolved",
+          "fix_info": "https://access.redhat.com/security/cve/CVE-2025-XXXXX"
+        }
+
+Day 2: Storage & Correlation
+
+Objectives:
+
+    Store normalized data.
+
+    Merge reports from multiple sources.
+
+Steps:
+
+    Database
+
+        Use Elasticsearch for storage and search.
+
+        Create an index for vulnerabilities:
+
+        PUT /vulnerabilities
+        {
+          "mappings": {
+            "properties": {
+              "cve": { "type": "keyword" },
+              "severity": { "type": "keyword" },
+              "asset": { "type": "keyword" },
+              "source": { "type": "keyword" },
+              "first_seen": { "type": "date" },
+              "status": { "type": "keyword" },
+              "fix_info": { "type": "keyword" }
+            }
+          }
+        }
+
+    Merge/Correlation Script
+
+        Python script reads normalized JSON from each tool.
+
+        Deduplicate by CVE + Asset.
+
+        Merge severities, list all sources.
+
+        Save to Elasticsearch.
+
+Day 3: Visualization & Dashboard
+
+Objectives:
+
+    Set up Grafana dashboard with heat maps and trends.
+
+Steps:
+
+    Connect Grafana to Elasticsearch
+
+        Add data source → Elasticsearch → Index: vulnerabilities
+
+    Visualizations
+
+        Heat Map: Severity vs. Asset count.
+
+        Trend Graph: Number of open vulnerabilities over time.
+
+        Bar Chart: CVE counts by type (OS, container, license).
+
+        Table: Detailed CVE info, sources, fix links.
+
+    Optional Enhancements
+
+        Color code critical/high/medium/low.
+
+        Drill-down links to advisories (RHEL, NVD).
+
+Day 4: Remediation & False Positive Handling
+
+Objectives:
+
+    Add intelligence: patch status and false positive filtering.
+
+Steps:
+
+    Remediation Guidance
+
+        Fetch RHEL CVE fixes from https://access.redhat.com/security/data/metrics
+
+        or API.
+
+        Update DB: mark vulnerabilities as Fixed if patched.
+
+    False Positive Flagging
+
+        Simple rule: If asset version < CVE applicable version → mark False Positive.
+
+        Optional: track historical scans to ignore persistent non-applicable CVEs.
+
+    Update Dashboard
+
+        Add status filter: Unresolved / Fixed / False Positive.
+
+        Add heat map showing only actionable vulnerabilities.
+
+Day 5: Reports, Alerts, and Finishing Touches
+
+Objectives:
+
+    Generate automated reports.
+
+    Set up alerts and finalize the presentation.
+
+Steps:
+
+    Automated Reports
+
+        Grafana → Export dashboard as PDF or HTML.
+
+        Include heat maps and top 10 critical vulnerabilities.
+
+    Alerts
+
+        Grafana alerting for new critical CVEs or aging vulnerabilities.
+
+        Integrate with Slack or email.
+
+    Demo Flow
+
+        Pull latest scans.
+
+        Show normalized data ingestion.
+
+        Display heat maps and filtered actionable vulnerabilities.
+
+        Show alert/notification and remediation links.
+
+Optional Bells & Whistles
+
+    Predictive risk scoring based on asset type and vulnerability age.
+
+    Interactive drill-down: click on a CVE → shows affected containers/packages → fix link.
+
+    CI/CD integration: block builds with unresolved critical CVEs.
+
+    Docker-compose for full stack deployment → makes it hackathon-ready.
+
+If you want, I can draft a concrete folder structure, Python script templates, and Grafana panel setup so you have a ready-to-go codebase for the technothon. This will save hours of setup.
+
+Do you want me to do that next?
+You said:
+Can you give me a python script that scrapes the Redhat CVE database?
+ChatGPT said:
+
+Yes! ✅ You can scrape or (better) use the Red Hat Security Data API to pull CVE information. Red Hat provides machine-readable data in JSON and XML, which is much more reliable than raw HTML scraping.
+
+Here’s a simple Python script that queries the Red Hat CVE database (via their public API) and extracts vulnerability details:
+
+import requests
+
+def fetch_redhat_cve(cve_id: str):
+    """
+    Fetch CVE details from Red Hat Security Data API.
+    Example: CVE-2025-12345
+    """
+    url = f"https://access.redhat.com/hydra/rest/securitydata/cve/{cve_id}.json"
+    
+    response = requests.get(url)
+    if response.status_code != 200:
+        print(f"Error fetching {cve_id}: {response.status_code}")
+        return None
+    
+    data = response.json()
+    
+    # Extract useful fields
+    cve_details = {
+        "CVE": data.get("CVE"),
+        "severity": data.get("threat_severity"),
+        "public_date": data.get("public_date"),
+        "description": data.get("bugzilla_description"),
+        "cvss3_score": data.get("cvss3_score"),
+        "affected_packages": [pkg.get("package") for pkg in data.get("package_state", [])],
+        "fixed_packages": [pkg for pkg in data.get("package_state", []) if pkg.get("fix_state") == "Fixed"],
+        "references": data.get("references"),
+    }
+    
+    return cve_details
+
+
+if __name__ == "__main__":
+    cve_id = "CVE-2025-12345"  # replace with your CVE
+    details = fetch_redhat_cve(cve_id)
+    
+    if details:
+        print("🔍 Red Hat CVE Details:")
+        for k, v in details.items():
+            print(f"{k}: {v}")
+
+🔧 What This Script Does
+
+    Queries the Red Hat Security Data API for a given CVE.
+
+    Returns structured data:
+
+        Severity (e.g., Critical, Moderate, Low).
+
+        Public disclosure date.
+
+        Description.
+
+        CVSS score.
+
+        Affected & fixed packages.
+
+        References (links to advisories).
+
+Example Output
+
+🔍 Red Hat CVE Details:
+CVE: CVE-2025-12345
+severity: Critical
+public_date: 2025-03-15T00:00:00Z
+description: Some vulnerability in glibc
+cvss3_score: 9.8
+affected_packages: ['glibc', 'glibc-common']
+fixed_packages: [{'product_name': 'Red Hat Enterprise Linux 9', 'fix_state': 'Fixed', 'package': 'glibc-2.34'}]
+references: https://access.redhat.com/security/cve/CVE-2025-12345
+
+👉 This is cleaner than scraping HTML pages.
+If you still want a web scraping script (e.g., BeautifulSoup pulling from https://access.redhat.com/security/cve/), I can give you that too — but the API is way more stable and hackathon-friendly.
+
+Do you want me to extend this so it can bulk download all recent CVEs (say last 30 days) instead of one-by-one lookup?
+You said:
+Yes last 30 days sounds good.
+ChatGPT said:
+
+Great choice 👍 — pulling all CVEs from the last 30 days is perfect for your monitoring/heatmap use case.
+
+The Red Hat Security Data API supports date-based queries. For example:
+
+https://access.redhat.com/hydra/rest/securitydata/cve.json?after=2025-08-15
+
+That returns all CVEs published after August 15, 2025.
+
+Here’s a Python script to fetch and print CVEs from the last 30 days:
+
+import requests
+from datetime import datetime, timedelta
+
+def fetch_recent_redhat_cves(days: int = 30):
+    """
+    Fetch CVEs published in the last `days` days from Red Hat Security Data API.
+    """
+    since_date = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    url = f"https://access.redhat.com/hydra/rest/securitydata/cve.json?after={since_date}"
+    
+    response = requests.get(url)
+    if response.status_code != 200:
+        print(f"Error fetching CVEs: {response.status_code}")
+        return []
+    
+    cves = response.json()
+    
+    results = []
+    for cve in cves:
+        details = {
+            "CVE": cve.get("CVE"),
+            "severity": cve.get("threat_severity"),
+            "public_date": cve.get("public_date"),
+            "description": cve.get("bugzilla_description"),
+            "cvss3_score": cve.get("cvss3_score"),
+            "affected_packages": [pkg.get("package") for pkg in cve.get("package_state", [])],
+            "fixed_packages": [
+                pkg for pkg in cve.get("package_state", []) if pkg.get("fix_state") == "Fixed"
+            ],
+            "references": cve.get("references"),
+        }
+        results.append(details)
+    
+    return results
+
+
+if __name__ == "__main__":
+    recent_cves = fetch_recent_redhat_cves(30)
+    print(f"🔍 Found {len(recent_cves)} CVEs in the last 30 days.\n")
+    
+    for cve in recent_cves:
+        print(f"{cve['CVE']} | {cve['severity']} | {cve['public_date']}")
+        print(f"Description: {cve['description']}")
+        print(f"CVSS Score: {cve['cvss3_score']}")
+        print(f"Affected Packages: {cve['affected_packages']}")
+        print(f"Fixed Packages: {cve['fixed_packages']}")
+        print(f"References: {cve['references']}\n")
+
+🔍 What This Script Does
+
+    Calculates the date 30 days ago.
+
+    Calls the Red Hat API for CVEs after that date.
+
+    Prints structured info (severity, description, fixes, references).
+
+    Easily extendable to store in Elasticsearch/Postgres for your dashboard.
+
+Example Output (truncated for clarity)
+
+🔍 Found 12 CVEs in the last 30 days.
+
+CVE-2025-23456 | Critical | 2025-09-05T00:00:00Z
+Description: Heap buffer overflow in OpenSSL...
+CVSS Score: 9.8
+Affected Packages: ['openssl', 'openssl-libs']
+Fixed Packages: [{'product_name': 'Red Hat Enterprise Linux 9', 'fix_state': 'Fixed', 'package': 'openssl-3.0.7'}]
+References: https://access.redhat.com/security/cve/CVE-2025-23456
+
+👉 This can now be plugged directly into your data ingestion pipeline.
+Would you like me to adapt this script to automatically insert into Elasticsearch so that your Grafana dashboard can pick it up instantly?
+You said:
+How about putting this into postgres?
+ChatGPT said:
+
+Perfect 👍 — Postgres is a great choice for structured vulnerability data.
+Let’s adapt the script so that it fetches recent Red Hat CVEs and inserts them into a PostgreSQL database.
+🛠 Steps
+
+    Install dependencies:
+
+pip install requests psycopg2-binary
+
+    Create a Postgres table (once):
+
+CREATE TABLE cves (
+    id SERIAL PRIMARY KEY,
+    cve TEXT UNIQUE,
+    severity TEXT,
+    public_date TIMESTAMP,
+    description TEXT,
+    cvss3_score NUMERIC,
+    affected_packages TEXT[],
+    fixed_packages JSONB,
+    references TEXT
+);
+
+    Python script:
+
+import requests
+import psycopg2
+from datetime import datetime, timedelta
+import json
+
+# Database connection config
+DB_CONFIG = {
+    "dbname": "securitydb",
+    "user": "postgres",
+    "password": "yourpassword",
+    "host": "localhost",
+    "port": 5432
+}
+
+def fetch_recent_redhat_cves(days: int = 30):
+    since_date = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    url = f"https://access.redhat.com/hydra/rest/securitydata/cve.json?after={since_date}"
+    
+    response = requests.get(url)
+    if response.status_code != 200:
+        print(f"Error fetching CVEs: {response.status_code}")
+        return []
+    return response.json()
+
+def insert_into_postgres(cves):
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+
+    for cve in cves:
+        try:
+            cur.execute("""
+                INSERT INTO cves (cve, severity, public_date, description, cvss3_score, 
+                                  affected_packages, fixed_packages, references)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (cve) DO NOTHING;
+            """, (
+                cve.get("CVE"),
+                cve.get("threat_severity"),
+                cve.get("public_date"),
+                cve.get("bugzilla_description"),
+                cve.get("cvss3_score"),
+                [pkg.get("package") for pkg in cve.get("package_state", [])],
+                json.dumps([pkg for pkg in cve.get("package_state", []) if pkg.get("fix_state") == "Fixed"]),
+                cve.get("references")
+            ))
+        except Exception as e:
+            print(f"Error inserting {cve.get('CVE')}: {e}")
+    
+    conn.commit()
+    cur.close()
+    conn.close()
+
+if __name__ == "__main__":
+    recent_cves = fetch_recent_redhat_cves(30)
+    print(f"🔍 Found {len(recent_cves)} CVEs in the last 30 days. Inserting into Postgres...")
+    insert_into_postgres(recent_cves)
+    print("✅ Done.")
+
+🔍 What This Script Does
+
+    Fetches all Red Hat CVEs in the last 30 days.
+
+    Inserts them into PostgreSQL (cves table).
+
+    Deduplicates using ON CONFLICT (cve) DO NOTHING.
+
+    Stores:
+
+        CVE ID, severity, CVSS score
+
+        Affected packages (TEXT[])
+
+        Fixed packages (JSONB) → so you can query for remediation
+
+        References (URL)
+
+Example Query in Postgres
+
+Get all critical CVEs with fixes available:
+
+SELECT cve, severity, public_date, fixed_packages
+FROM cves
+WHERE severity = 'Critical'
+  AND jsonb_array_length(fixed_packages) > 0;
+
+👉 This can now act as the backend for your monitoring stack (Grafana can connect directly to Postgres).
+
+Do you want me to also give you a ready Grafana query + dashboard JSON that plugs into this cves table for a heatmap visualization?
+You said:
+Yes not just heat map but try multiple kind of visualisation charts.
+ChatGPT said:
+
+Nice 🚀 — since you’re pushing CVEs into Postgres, Grafana can directly query it. I’ll give you a set of useful visualizations (not just heat maps) and example SQL queries you can wire up in Grafana.
+✅ Suggested Grafana Dashboard Panels for CVE Monitoring
+1. Heat Map: Severity vs. Asset Count
+
+    Goal: Show density of vulnerabilities by severity.
+
+    Query (Postgres):
+
+SELECT severity, COUNT(*) as vuln_count
+FROM cves
+GROUP BY severity;
+
+    Grafana Viz: Heatmap or Bar Heatmap.
+
+    X-axis: Severity (Critical, High, Medium, Low).
+
+    Y-axis/Color: Number of CVEs.
+
+2. Time Series: CVEs Published Over Time
+
+    Goal: Show trends in vulnerabilities published daily/weekly.
+
+    Query:
+
+SELECT date_trunc('day', public_date) AS day, COUNT(*) AS count
+FROM cves
+GROUP BY day
+ORDER BY day;
+
+    Grafana Viz: Time series line/area chart.
+
+    Insight: Detect spikes in new CVEs.
+
+3. Pie / Donut Chart: Distribution by Severity
+
+    Query:
+
+SELECT severity, COUNT(*) AS count
+FROM cves
+GROUP BY severity;
+
+    Grafana Viz: Pie chart.
+
+    Insight: Quickly visualize proportion of Critical vs. High vs. Medium.
+
+4. Table: Top CVEs with Fixes Available
+
+    Query:
+
+SELECT cve, severity, public_date, cvss3_score, fixed_packages
+FROM cves
+WHERE jsonb_array_length(fixed_packages) > 0
+ORDER BY severity DESC, public_date DESC
+LIMIT 20;
+
+    Grafana Viz: Table panel with links.
+
+    Insight: Actionable vulnerabilities with patches.
+
+5. Bar Chart: Most Affected Packages
+
+    Query:
+
+SELECT unnest(affected_packages) AS package, COUNT(*) AS vuln_count
+FROM cves
+GROUP BY package
+ORDER BY vuln_count DESC
+LIMIT 10;
+
+    Grafana Viz: Horizontal bar chart.
+
+    Insight: Which packages/components are most frequently vulnerable.
+
+6. Gauge / Stat Panel: Critical CVEs in Last 7 Days
+
+    Query:
+
+SELECT COUNT(*) 
+FROM cves
+WHERE severity = 'Critical'
+  AND public_date >= now() - interval '7 days';
+
+    Grafana Viz: Gauge or Stat panel (red for high counts).
+
+    Insight: Snapshot of urgent issues.
+
+7. Word Cloud: Keywords in Descriptions
+
+(Optional, if you want a cool visual flair)
+
+    Extract keywords from description column and feed into Grafana’s word cloud plugin.
+
+    Could highlight recurring patterns like “openssl”, “kernel”, “glibc”.
+
+🖼️ Example Dashboard Layout
+
+    Row 1 (KPIs):
+
+        Stat: Total CVEs
+
+        Stat: Critical CVEs (Last 30d)
+
+        Gauge: CVEs Fixed vs. Open
+
+    Row 2 (Trends):
+
+        Time series: CVEs over time
+
+        Heat map: Severity vs. Count
+
+    Row 3 (Details):
+
+        Pie: Severity distribution
+
+        Bar: Top vulnerable packages
+
+    Row 4 (Actionable):
+
+        Table: Fixable CVEs
+
+        Table: Recent Critical CVEs
+
+👉 I can also generate a Grafana JSON export (ready to import into Grafana) with these panels preconfigured for Postgres datasource pointing to your cves table.
+
+Would you like me to write the full JSON dashboard file so you can just import it into Grafana and see all these charts instantly?
+You said:
+Yes please
+ChatGPT said:
+
+Perfect 👍 I’ll generate a Grafana dashboard JSON that you can import directly into Grafana.
+
+This JSON assumes:
+
+    Datasource: PostgreSQL (you’ll need to replace "datasource": "Postgres" with your actual datasource UID/name in Grafana).
+
+    Table: cves with columns as we defined earlier.
+
+Here’s the dashboard JSON with multiple panels (heatmap, pie, time series, table, bar, stat, gauge):
+
+{
+  "id": null,
+  "title": "Red Hat CVE Monitoring",
+  "timezone": "browser",
+  "schemaVersion": 36,
+  "version": 1,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Total CVEs",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM cves;",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {"calcs": ["last"], "fields": "", "values": false},
+        "orientation": "auto",
+        "colorMode": "value"
+      },
+      "gridPos": {"x": 0, "y": 0, "w": 4, "h": 4}
+    },
+    {
+      "type": "stat",
+      "title": "Critical CVEs (Last 30d)",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM cves WHERE severity='Critical' AND public_date >= now() - interval '30 days';",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {"calcs": ["last"], "fields": "", "values": false},
+        "colorMode": "value"
+      },
+      "gridPos": {"x": 4, "y": 0, "w": 4, "h": 4}
+    },
+    {
+      "type": "gauge",
+      "title": "Fixable CVEs",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM cves WHERE jsonb_array_length(fixed_packages) > 0;",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {"calcs": ["last"], "fields": "", "values": false},
+        "min": 0,
+        "max": 100,
+        "showThresholdLabels": true,
+        "showThresholdMarkers": true
+      },
+      "gridPos": {"x": 8, "y": 0, "w": 4, "h": 4}
+    },
+    {
+      "type": "timeseries",
+      "title": "CVEs Published Over Time",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT date_trunc('day', public_date) AS day, COUNT(*) AS count FROM cves GROUP BY day ORDER BY day;",
+          "format": "time_series",
+          "timeColumn": "day",
+          "metricColumn": "none",
+          "valueColumn": "count"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 6}
+    },
+    {
+      "type": "bargauge",
+      "title": "Severity Distribution",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT severity, COUNT(*) AS count FROM cves GROUP BY severity;",
+          "format": "table"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 10, "w": 6, "h": 6}
+    },
+    {
+      "type": "bargauge",
+      "title": "Top 10 Vulnerable Packages",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT unnest(affected_packages) AS package, COUNT(*) AS vuln_count FROM cves GROUP BY package ORDER BY vuln_count DESC LIMIT 10;",
+          "format": "table"
+        }
+      ],
+      "gridPos": {"x": 6, "y": 10, "w": 6, "h": 6}
+    },
+    {
+      "type": "table",
+      "title": "Recent Critical CVEs",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT cve, severity, public_date, cvss3_score, references FROM cves WHERE severity='Critical' ORDER BY public_date DESC LIMIT 20;",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [{"displayName": "public_date", "desc": true}]
+      },
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 6}
+    },
+    {
+      "type": "table",
+      "title": "Fixable CVEs",
+      "datasource": "Postgres",
+      "targets": [
+        {
+          "rawSql": "SELECT cve, severity, public_date, cvss3_score, fixed_packages FROM cves WHERE jsonb_array_length(fixed_packages) > 0 ORDER BY severity DESC, public_date DESC LIMIT 20;",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "gridPos": {"x": 0, "y": 22, "w": 12, "h": 6}
+    }
+  ]
+}
+
+📌 How to Use
+
+    Copy JSON → Save to redhat_cve_dashboard.json.
+
+    In Grafana:
+
+        Go to Dashboards → Import
+
+        Upload the JSON file
+
+        Select your Postgres datasource when prompted.
+
+This gives you:
+
+    📊 Stat Panels (Total CVEs, Critical CVEs)
+
+    🎯 Gauge (Fixable CVEs)
+
+    📈 Time Series (trend of CVEs)
+
+    🔥 Bar/Heatmap (severity distribution, top vulnerable packages)
+
+    📋 Tables (recent critical CVEs, fixable CVEs)
+
+👉 Do you want me to add alert rules (e.g., notify on Slack/Email when new Critical CVEs are inserted) directly into this dashboard config, or keep alerts separate?
+You said:
+What I am thinking is to compare output from two different Nessus scan reports run on the same RHEL9 VM and compare against the CVE DB and alert the user about the CVE that are newly found in the scan and the ones that have been resolved/fixed since the last scan.
+ChatGPT said:
+
+That’s a great refinement 🎯 — now you’re moving toward delta-based vulnerability monitoring. Instead of just collecting vulnerabilities, you want to:
+
+    Compare Nessus scans over time (same VM, different runs).
+
+    Detect:
+
+        ✅ New vulnerabilities introduced (appeared in the latest scan but not in the previous).
+
+        🟢 Fixed/resolved vulnerabilities (were in the previous scan but not in the latest).
+
+    Cross-check those CVEs against the Red Hat CVE DB (to see if they have fixes available, severity, etc.).
+
+    Alert/report the changes.
+
+🛠 Approach
+1. Normalize Nessus Scan Output
+
+    Nessus can export JSON/CSV/XML. Use JSON for easier parsing.
+
+    Extract relevant fields:
+
+        CVE ID (plugin_output or cve field)
+
+        Severity
+
+        Hostname/Asset
+
+        Port/Service (optional context)
+
+Store them in a table:
+
+CREATE TABLE nessus_scans (
+    id SERIAL PRIMARY KEY,
+    scan_id TEXT,
+    asset TEXT,
+    cve TEXT,
+    severity TEXT,
+    detected_at TIMESTAMP DEFAULT now()
+);
+
+    scan_id → Unique ID for each scan run (could be timestamp or Nessus job ID).
+
+    asset → VM name/IP.
+
+    cve → Vulnerability ID.
+
+2. Insert Two Scans (Old & New)
+
+Say we store two different Nessus scans for the same RHEL9 VM with scan_id = 'scan1' and scan_id = 'scan2'.
+3. SQL to Compare Old vs New
+
+Newly found CVEs:
+
+SELECT n2.cve, n2.asset, n2.severity
+FROM nessus_scans n2
+LEFT JOIN nessus_scans n1
+  ON n1.cve = n2.cve AND n1.asset = n2.asset AND n1.scan_id = 'scan1'
+WHERE n2.scan_id = 'scan2'
+  AND n1.cve IS NULL;
+
+Resolved (fixed) CVEs:
+
+SELECT n1.cve, n1.asset, n1.severity
+FROM nessus_scans n1
+LEFT JOIN nessus_scans n2
+  ON n1.cve = n2.cve AND n1.asset = n2.asset AND n2.scan_id = 'scan2'
+WHERE n1.scan_id = 'scan1'
+  AND n2.cve IS NULL;
+
+4. Cross-check with Red Hat CVE DB
+
+Join with the cves table (we already created earlier):
+
+Newly found CVEs with severity & fix info:
+
+SELECT n2.cve, n2.asset, c.severity, c.cvss3_score, c.fixed_packages
+FROM nessus_scans n2
+LEFT JOIN nessus_scans n1
+  ON n1.cve = n2.cve AND n1.asset = n2.asset AND n1.scan_id = 'scan1'
+JOIN cves c ON c.cve = n2.cve
+WHERE n2.scan_id = 'scan2'
+  AND n1.cve IS NULL;
+
+Resolved CVEs with context:
+
+SELECT n1.cve, n1.asset, c.severity, c.fixed_packages
+FROM nessus_scans n1
+LEFT JOIN nessus_scans n2
+  ON n1.cve = n2.cve AND n1.asset = n2.asset AND n2.scan_id = 'scan2'
+JOIN cves c ON c.cve = n1.cve
+WHERE n1.scan_id = 'scan1'
+  AND n2.cve IS NULL;
+
+5. Alerting Strategy
+
+    Grafana can use these queries in Table panels:
+
+        📋 “Newly Introduced CVEs since last scan”
+
+        📋 “Resolved CVEs since last scan”
+
+    Configure Grafana Alerts:
+
+        Notify via Slack/Email when:
+
+            New Critical CVEs detected.
+
+            Fixed CVEs count rises (progress tracking).
+
+6. Bonus: Python Automation
+
+You could also wrap this logic in Python:
+
+    Parse Nessus JSON → Insert into nessus_scans.
+
+    Run the SQL queries above → Generate a delta report.
+
+    Optionally auto-email/Slack message.
+
+💡 This way, your system evolves from just showing vulnerabilities → to tracking change over time, which is exactly what real vulnerability management platforms do.
+
+Do you want me to write a Python script that takes two Nessus JSON reports, compares them, cross-checks with Postgres Red Hat CVE DB, and prints a delta report (new vs fixed CVEs) — so you can automate this end-to-end?
+You said:
+Yes please
+ChatGPT said:
+
+Perfect 🚀 — let’s build a Python script that:
+
+    Takes two Nessus JSON reports (old & new).
+
+    Extracts CVEs from each.
+
+    Compares them to find:
+
+        ✅ New CVEs (only in new scan)
+
+        🟢 Resolved CVEs (in old scan but not in new).
+
+    Cross-checks with your Postgres Red Hat CVE DB (table cves).
+
+    Prints a delta report (with severity, CVSS, fix info).
+
+🐍 Python Script
+
+import json
+import psycopg2
+
+# ---- CONFIG ----
+DB_CONFIG = {
+    "dbname": "securitydb",
+    "user": "postgres",
+    "password": "yourpassword",
+    "host": "localhost",
+    "port": 5432
+}
+
+# ---- FUNCTIONS ----
+def load_nessus_cves(filepath):
+    """
+    Parse Nessus JSON and extract CVEs.
+    """
+    with open(filepath, "r") as f:
+        data = json.load(f)
+
+    cves = set()
+    for report_item in data.get("Report", {}).get("ReportHost", []):
+        for item in report_item.get("ReportItem", []):
+            if "cve" in item:
+                if isinstance(item["cve"], list):
+                    cves.update(item["cve"])
+                else:
+                    cves.add(item["cve"])
+    return cves
+
+
+def fetch_cve_details(cves):
+    """
+    Query Postgres Red Hat CVE DB for details.
+    """
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+
+    query = """
+        SELECT cve, severity, cvss3_score, fixed_packages
+        FROM cves
+        WHERE cve = ANY(%s);
+    """
+    cur.execute(query, (list(cves),))
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    details = {}
+    for row in rows:
+        details[row[0]] = {
+            "severity": row[1],
+            "cvss3": row[2],
+            "fixed_packages": row[3]
+        }
+    return details
+
+
+def compare_scans(old_scan, new_scan):
+    """
+    Compare old vs new Nessus scans and cross-check with CVE DB.
+    """
+    old_cves = load_nessus_cves(old_scan)
+    new_cves = load_nessus_cves(new_scan)
+
+    new_found = new_cves - old_cves
+    resolved = old_cves - new_cves
+
+    new_details = fetch_cve_details(new_found) if new_found else {}
+    resolved_details = fetch_cve_details(resolved) if resolved else {}
+
+    print("🔴 Newly Found CVEs:")
+    for cve in new_found:
+        d = new_details.get(cve, {})
+        print(f"{cve} | Sev: {d.get('severity')} | CVSS: {d.get('cvss3')} | Fix: {d.get('fixed_packages')}")
+
+    print("\n🟢 Resolved CVEs:")
+    for cve in resolved:
+        d = resolved_details.get(cve, {})
+        print(f"{cve} | Sev: {d.get('severity')} | CVSS: {d.get('cvss3')} | Fix: {d.get('fixed_packages')}")
+
+
+# ---- MAIN ----
+if __name__ == "__main__":
+    old_scan_file = "nessus_old.json"
+    new_scan_file = "nessus_new.json"
+
+    compare_scans(old_scan_file, new_scan_file)
+
+🔍 How It Works
+
+    Load Nessus Reports
+
+        Parses JSON → collects all CVEs.
+
+        Handles both single and multiple CVEs per item.
+
+    Compare Sets
+
+        new_found = new - old
+
+        resolved = old - new
+
+    Cross-check with Red Hat CVE DB
+
+        Queries Postgres cves table for severity, CVSS, and fix packages.
+
+    Output Example:
+
+🔴 Newly Found CVEs:
+CVE-2025-12345 | Sev: Critical | CVSS: 9.8 | Fix: [{"product_name": "RHEL9", "fix_state": "Fixed"}]
+
+🟢 Resolved CVEs:
+CVE-2024-98765 | Sev: Moderate | CVSS: 5.3 | Fix: null
+
+🚀 Next Steps
+
+    Extend script to write delta results back into Postgres (for Grafana visualization).
+
+    Add Slack/Email alerting when new Critical CVEs are detected.
+
+    Integrate into your CI/CD or cron job to run automatically after every Nessus scan.
+
+👉 Do you want me to extend this script so that the delta (newly found & resolved CVEs) also gets inserted into a Postgres table (say cve_deltas) for visualization in Grafana alongside your existing dashboard?
+You said:
+Yes
+ChatGPT said:
+
+Great — let’s extend the script so the delta (new + resolved CVEs) is also written into a dedicated Postgres table for Grafana or any visualization/alerting pipeline.
+📦 Schema for Delta Table
+
+We’ll create a table to track changes between scans:
+
+CREATE TABLE cve_deltas (
+    id SERIAL PRIMARY KEY,
+    cve TEXT,
+    status TEXT,  -- 'new' or 'resolved'
+    severity TEXT,
+    cvss3_score FLOAT,
+    fixed_packages JSONB,
+    scan_timestamp TIMESTAMP DEFAULT now()
+);
+
+    status → "new" when found in latest scan, "resolved" when it disappeared.
+
+    fixed_packages → Red Hat JSON fix info.
+
+    scan_timestamp → When delta was inserted.
+
+🐍 Updated Python Script
+
+import json
+import psycopg2
+from datetime import datetime
+
+# ---- CONFIG ----
+DB_CONFIG = {
+    "dbname": "securitydb",
+    "user": "postgres",
+    "password": "yourpassword",
+    "host": "localhost",
+    "port": 5432
+}
+
+# ---- FUNCTIONS ----
+def load_nessus_cves(filepath):
+    """
+    Parse Nessus JSON and extract CVEs.
+    """
+    with open(filepath, "r") as f:
+        data = json.load(f)
+
+    cves = set()
+    for report_host in data.get("Report", {}).get("ReportHost", []):
+        for item in report_host.get("ReportItem", []):
+            if "cve" in item:
+                if isinstance(item["cve"], list):
+                    cves.update(item["cve"])
+                else:
+                    cves.add(item["cve"])
+    return cves
+
+
+def fetch_cve_details(cves):
+    """
+    Query Postgres Red Hat CVE DB for details.
+    """
+    if not cves:
+        return {}
+
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+
+    query = """
+        SELECT cve, severity, cvss3_score, fixed_packages
+        FROM cves
+        WHERE cve = ANY(%s);
+    """
+    cur.execute(query, (list(cves),))
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    details = {}
+    for row in rows:
+        details[row[0]] = {
+            "severity": row[1],
+            "cvss3": row[2],
+            "fixed_packages": row[3]
+        }
+    return details
+
+
+def insert_delta(cves, details, status):
+    """
+    Insert CVE deltas into Postgres.
+    """
+    if not cves:
+        return
+
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+
+    query = """
+        INSERT INTO cve_deltas (cve, status, severity, cvss3_score, fixed_packages, scan_timestamp)
+        VALUES (%s, %s, %s, %s, %s, %s);
+    """
+
+    now = datetime.utcnow()
+    for cve in cves:
+        d = details.get(cve, {})
+        cur.execute(query, (
+            cve,
+            status,
+            d.get("severity"),
+            d.get("cvss3"),
+            json.dumps(d.get("fixed_packages")) if d.get("fixed_packages") else None,
+            now
+        ))
+
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+def compare_scans(old_scan, new_scan):
+    """
+    Compare old vs new Nessus scans, cross-check with CVE DB,
+    and store deltas in Postgres.
+    """
+    old_cves = load_nessus_cves(old_scan)
+    new_cves = load_nessus_cves(new_scan)
+
+    new_found = new_cves - old_cves
+    resolved = old_cves - new_cves
+
+    new_details = fetch_cve_details(new_found)
+    resolved_details = fetch_cve_details(resolved)
+
+    print("🔴 Newly Found CVEs:")
+    for cve in new_found:
+        d = new_details.get(cve, {})
+        print(f"{cve} | Sev: {d.get('severity')} | CVSS: {d.get('cvss3')} | Fix: {d.get('fixed_packages')}")
+
+    print("\n🟢 Resolved CVEs:")
+    for cve in resolved:
+        d = resolved_details.get(cve, {})
+        print(f"{cve} | Sev: {d.get('severity')} | CVSS: {d.get('cvss3')} | Fix: {d.get('fixed_packages')}")
+
+    # Insert into Postgres
+    insert_delta(new_found, new_details, "new")
+    insert_delta(resolved, resolved_details, "resolved")
+
+
+# ---- MAIN ----
+if __name__ == "__main__":
+    old_scan_file = "nessus_old.json"
+    new_scan_file = "nessus_new.json"
+
+    compare_scans(old_scan_file, new_scan_file)
+
+🔍 How It Works Now
+
+    Loads two Nessus JSON reports.
+
+    Finds newly found and resolved CVEs.
+
+    Fetches extra metadata from your Red Hat CVE DB.
+
+    Writes results into cve_deltas table for Grafana/alerting.
+
+📊 Grafana Use Cases
+
+Now you can build panels:
+
+    Table → “New CVEs per Scan” (filter status='new')
+
+    Table → “Resolved CVEs per Scan” (filter status='resolved')
+
+    Heatmap / Time Series → Count of new/resolved CVEs over time.
+
+    Alerting → Notify when new Critical CVEs appear.
+
+⚡ Would you like me to also extend the workflow so it automatically links each CVE to its Red Hat advisory page (URL) in the database/report, so Grafana can show a clickable link for deeper investigation?
+You said:
+Sounds nice to have
+ChatGPT said:
+
+Perfect 👍 — adding the Red Hat CVE advisory URL is a really useful enhancement. It means in Grafana (or even email/Slack alerts), you’ll be able to click directly to the Red Hat advisory for deeper investigation.
+🔗 Advisory URL Convention
+
+Red Hat advisories follow a predictable format:
+
+https://access.redhat.com/security/cve/<CVE-ID>
+
+Example:
+
+    CVE-2025-12345 → https://access.redhat.com/security/cve/CVE-2025-12345
+
+📦 Schema Update for cve_deltas
+
+We extend the table with a advisory_url column:
+
+ALTER TABLE cve_deltas ADD COLUMN advisory_url TEXT;
+
+🐍 Updated Python Snippet
+
+In the script, we’ll generate the advisory URL automatically:
+
+def insert_delta(cves, details, status):
+    """
+    Insert CVE deltas into Postgres.
+    """
+    if not cves:
+        return
+
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+
+    query = """
+        INSERT INTO cve_deltas (cve, status, severity, cvss3_score, fixed_packages, advisory_url, scan_timestamp)
+        VALUES (%s, %s, %s, %s, %s, %s, %s);
+    """
+
+    now = datetime.utcnow()
+    for cve in cves:
+        d = details.get(cve, {})
+        advisory_url = f"https://access.redhat.com/security/cve/{cve}"
+        cur.execute(query, (
+            cve,
+            status,
+            d.get("severity"),
+            d.get("cvss3"),
+            json.dumps(d.get("fixed_packages")) if d.get("fixed_packages") else None,
+            advisory_url,
+            now
+        ))
+
+    conn.commit()
+    cur.close()
+    conn.close()
+
+📊 Grafana Use
+
+    Table Panel: Add advisory_url as a clickable link → “Details” column.
+
+    Alerts: Slack/Email can include the advisory link. Example message:
+
+    🚨 New Critical CVE Found:
+    CVE-2025-12345 (CVSS 9.8)
+    Advisory: https://access.redhat.com/security/cve/CVE-2025-12345
+
+🔮 Next Level (Optional Ideas)
+
+    Store package version info from Nessus (so you can check if RHEL fix is applicable).
+
+    Build a “fixed but not patched” detector → CVE has fix available in Red Hat DB but still appears in your latest scan.
+
+    Generate PDF/HTML reports for managers with graphs + CVE deltas.
+
+👉 Do you want me to extend the script so it also detects CVEs where Red Hat lists a fix, but your VM is still vulnerable — and flag them as “patch pending” in the delta table? That would make your system more actionable rather than just informational.
+You said:
+Yes please, also maybe connect to the actual VM and check for false positives or patch pending or fixed status?
+ChatGPT said:
+
+🔥 Excellent — now you’re moving from passive reporting into active validation of Nessus findings. This is exactly what separates a “dashboard project” from a true Vulnerability Management Platform (VMP). Let me break this down into phases so you can choose how deep you want to go:
+🛠 Enhanced Workflow
+
+    Compare Nessus Scans (Already Done)
+
+        New vs resolved CVEs.
+
+        Store into cve_deltas with severity, fix info, advisory link.
+
+    Check Red Hat Fix Availability
+
+        For each new CVE, check if Red Hat lists fix_state = "Fixed" and provides patched packages.
+
+        Flag those CVEs as "patch pending" if your VM still has the vulnerable package version installed.
+
+    Validate Against the VM (False Positive Detection)
+
+        Use SSH (via Python paramiko or Ansible) to connect to the affected VM.
+
+        Run package query commands to verify if the vulnerable package is actually present and which version:
+
+            On RHEL/CentOS:
+
+rpm -q --qf "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n" <package>
+
+Or
+
+        dnf list installed <package>
+
+    Compare installed version vs fixed version from Red Hat CVE DB.
+
+    If Nessus reported a CVE but the fixed version is already installed → False Positive.
+
+    If fix available but still on old version → Patch Pending.
+
+    If fixed version installed and Nessus agrees → Resolved.
+
+Store Verification Status in DB
+Extend cve_deltas with a new column:
+
+    ALTER TABLE cve_deltas ADD COLUMN verification_status TEXT;
+
+    Possible values:
+
+        new → Found in latest scan.
+
+        resolved → Gone in latest scan.
+
+        patch_pending → Fix exists but package not updated.
+
+        false_positive → Nessus flagged but VM already has patched version.
+
+🐍 Script Enhancements (Pseudo-Python)
+
+import paramiko
+
+def check_package_version(vm_host, vm_user, vm_key, package_name, fixed_version):
+    """
+    Connect to VM via SSH and check if package is installed + version.
+    """
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.connect(vm_host, username=vm_user, key_filename=vm_key)
+
+    cmd = f"rpm -q --qf '%{{NAME}}-%{{VERSION}}-%{{RELEASE}}.%{{ARCH}}\n' {package_name}"
+    stdin, stdout, stderr = ssh.exec_command(cmd)
+    installed_version = stdout.read().decode().strip()
+    ssh.close()
+
+    if not installed_version or "not installed" in installed_version.lower():
+        return "not_installed"
+
+    if installed_version == fixed_version:
+        return "fixed"
+    else:
+        return "vulnerable"
+
+Then in your CVE delta processing:
+
+    If Nessus says vulnerable, but SSH shows fixed_version installed → mark false_positive.
+
+    If Nessus says vulnerable, and SSH shows old version with fix available → mark patch_pending.
+
+    If Nessus says vulnerable, and Red Hat has no fix yet → keep status new.
+
+🚀 Benefits
+
+    Avoid alert fatigue from false positives.
+
+    Provide actionable intelligence:
+
+        “This CVE is patchable, update openssl-1.1.1k-5 to fix.”
+
+    Show compliance trend: % of CVEs fixed vs patch pending.
+
+    Managers/teams can prioritize based on true risk, not raw Nessus noise.
+
+🔮 Future Enhancements
+
+    Integrate with Ansible or Satellite to auto-patch once a CVE is flagged.
+
+    Feed into Jira/ServiceNow for ticket automation.
+
+    Add policy thresholds: e.g. auto-alert if a Critical CVE is unpatched for >7 days.
+
+👉 Do you want me to extend the script all the way — i.e., not just flagging patch_pending/false_positive in DB, but actually SSH-ing into your VM(s) dynamically, extracting installed packages, comparing with Red Hat fixed versions, and storing the verified status in the cve_deltas table? This would make it a near-production-grade PoC.
+You said:
+Yes please
+ChatGPT said:
+
+Nice — below is a complete, ready-to-run Python script that:
+
+    Compares two Nessus JSON reports (old vs new) to find new and resolved CVEs.
+
+    Cross-checks those CVEs against your Red Hat CVE DB stored in Postgres (cves table).
+
+    Connects to the target RHEL9 VM(s) over SSH to verify package installation/version.
+
+    Marks each delta as one of:
+
+        new (vulnerable and no known Red Hat fix)
+
+        patch_pending (Red Hat lists a fix but VM still has older package)
+
+        false_positive (VM already has the fixed package installed)
+
+        not_installed (package not present on VM)
+
+        resolved (disappeared from scan)
+
+        unknown (could not determine)
+
+    Inserts results into cve_deltas table (including advisory URL and verification status) so Grafana/alerts can use them.
+
+Limitations / notes (important):
+
+    RPM version comparison is tricky. This script uses a best-effort string/semantic comparison (checks exact installed == fixed version, or installed appears older by naive comparison). For production reliability, run rpmdev-vercmp or use an RPM-aware library on the VM. The script marks ambiguous comparisons as unknown.
+
+    You must provide SSH access (key or password) to the VM and the package base names must be deducible from Red Hat fixed_packages JSON (the script tries to parse package fields).
+
+    The script expects cves table to contain Red Hat fix info (we previously stored fixed_packages JSONB) and cve_deltas to exist (DDL below).
+
+Required DB schema (run once / adapt to your names)
+
+-- core cves table (you probably already have this)
+CREATE TABLE IF NOT EXISTS cves (
+  id SERIAL PRIMARY KEY,
+  cve TEXT UNIQUE,
+  severity TEXT,
+  public_date TIMESTAMP,
+  description TEXT,
+  cvss3_score NUMERIC,
+  affected_packages TEXT[],
+  fixed_packages JSONB,
+  references TEXT
+);
+
+-- delta table
+CREATE TABLE IF NOT EXISTS cve_deltas (
+  id SERIAL PRIMARY KEY,
+  cve TEXT,
+  status TEXT,             -- 'new' | 'resolved'
+  severity TEXT,
+  cvss3_score FLOAT,
+  fixed_packages JSONB,
+  advisory_url TEXT,
+  verification_status TEXT, -- 'patch_pending' | 'false_positive' | 'not_installed' | 'resolved' | 'unknown'
+  scan_timestamp TIMESTAMP DEFAULT now()
+);
+
+Script
+
+Save as nessus_delta_verify.py. Install dependencies: pip install requests psycopg2-binary paramiko.
+
+#!/usr/bin/env python3
+"""
+nessus_delta_verify.py
+
+Usage:
+    python nessus_delta_verify.py --old nessus_old.json --new nessus_new.json \
+        --vm-host 192.0.2.10 --vm-user ec2-user --vm-key /path/to/key.pem \
+        --db-name securitydb --db-user postgres --db-pass secret --db-host localhost --db-port 5432
+"""
+
+import json
+import argparse
+import psycopg2
+import paramiko
+from datetime import datetime
+import re
+import os
+import sys
+
+# ---------------------------
+# Helpers
+# ---------------------------
+def parse_args():
+    p = argparse.ArgumentParser(description="Compare two Nessus reports, cross-check with Red Hat CVE DB and verify on VM")
+    p.add_argument("--old", required=True, help="path to old nessus JSON")
+    p.add_argument("--new", required=True, help="path to new nessus JSON")
+    p.add_argument("--vm-host", required=True, help="target VM hostname/IP to verify packages")
+    p.add_argument("--vm-user", required=True, help="ssh username")
+    p.add_argument("--vm-key", help="ssh private key path (optional, will try password if not provided)")
+    p.add_argument("--vm-pass", help="ssh password (optional, not recommended)")
+    p.add_argument("--db-name", required=True)
+    p.add_argument("--db-user", required=True)
+    p.add_argument("--db-pass", required=True)
+    p.add_argument("--db-host", default="localhost")
+    p.add_argument("--db-port", default=5432, type=int)
+    return p.parse_args()
+
+def load_nessus_cves(filepath):
+    """
+    Parse Nessus JSON and extract CVEs (as a set).
+    Works with Nessus 'Report' JSON structure.
+    """
+    with open(filepath, "r") as f:
+        data = json.load(f)
+
+    cves = set()
+    # Support both the common Nessus JSON formats
+    # Older/typical Nessus JSON: data['Report']['ReportHost'][*]['ReportItem'][*]['cve']
+    for host in data.get("Report", {}).get("ReportHost", []):
+        for item in host.get("ReportItem", []):
+            if "cve" in item and item["cve"]:
+                if isinstance(item["cve"], list):
+                    for cv in item["cve"]:
+                        cves.add(cv.strip())
+                else:
+                    cves.add(item["cve"].strip())
+
+    # Fallback: sometimes Nessus exports a flat list under 'vulnerabilities'
+    if not cves and isinstance(data.get("vulnerabilities"), list):
+        for v in data["vulnerabilities"]:
+            for cv in v.get("cve", []):
+                cves.add(cv.strip())
+
+    return cves
+
+# ---------------------------
+# Postgres helpers
+# ---------------------------
+def get_db_conn(dbname, user, password, host, port):
+    return psycopg2.connect(dbname=dbname, user=user, password=password, host=host, port=port)
+
+def fetch_cve_rows(conn, cves):
+    """
+    Fetch cve rows (cve, severity, cvss3_score, fixed_packages JSONB) for given CVE list.
+    returns dict: cve -> row dict
+    """
+    res = {}
+    if not cves:
+        return res
+    cur = conn.cursor()
+    query = """
+        SELECT cve, severity, cvss3_score, fixed_packages
+        FROM cves
+        WHERE cve = ANY(%s)
+    """
+    cur.execute(query, (list(cves),))
+    rows = cur.fetchall()
+    for cve, sev, cvss, fixed in rows:
+        res[cve] = {
+            "severity": sev,
+            "cvss3": cvss,
+            "fixed_packages": fixed
+        }
+    cur.close()
+    return res
+
+def insert_delta_rows(conn, rows):
+    """
+    rows: list of dicts with keys:
+      cve, status, severity, cvss3_score, fixed_packages (JSON-able), advisory_url, verification_status, scan_timestamp
+    """
+    cur = conn.cursor()
+    insert_sql = """
+    INSERT INTO cve_deltas (cve, status, severity, cvss3_score, fixed_packages, advisory_url, verification_status, scan_timestamp)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+    """
+    for r in rows:
+        cur.execute(insert_sql, (
+            r.get("cve"),
+            r.get("status"),
+            r.get("severity"),
+            r.get("cvss3_score"),
+            json.dumps(r.get("fixed_packages")) if r.get("fixed_packages") is not None else None,
+            r.get("advisory_url"),
+            r.get("verification_status"),
+            r.get("scan_timestamp")
+        ))
+    conn.commit()
+    cur.close()
+
+# ---------------------------
+# SSH / VM verification helpers
+# ---------------------------
+def ssh_exec(ssh_client, cmd, timeout=20):
+    stdin, stdout, stderr = ssh_client.exec_command(cmd, timeout=timeout)
+    out = stdout.read().decode().strip()
+    err = stderr.read().decode().strip()
+    return out, err
+
+def build_ssh_client(hostname, username, key_path=None, password=None, timeout=10):
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    if key_path:
+        if not os.path.exists(key_path):
+            raise FileNotFoundError(f"SSH key not found: {key_path}")
+        pkey = paramiko.RSAKey.from_private_key_file(key_path)
+        ssh.connect(hostname, username=username, pkey=pkey, timeout=timeout)
+    else:
+        # password may be None -> will attempt auth agent / platform defaults
+        ssh.connect(hostname, username=username, password=password, timeout=timeout)
+    return ssh
+
+# Example RPM query: get name, epoch:version-release
+# We'll query: rpm -q --qf "%{NAME} %{EPOCH}:%{VERSION}-%{RELEASE}\n" <package>
+def get_installed_package_info(ssh_client, package_name):
+    """
+    Returns tuple (installed, version_string)
+     - installed: True/False
+     - version_string: e.g. "0:1.2.3-4.el9" or empty if not installed
+    """
+    # Try querying by package base name. If package_name already contains version-like bits,
+    # trim to just the base package (heuristic).
+    pkg_query = package_name
+    # If package_name contains version pattern (e.g. foo-1.2.3-4), try to strip version to get base name
+    m = re.match(r"^([a-zA-Z0-9_.+-]+)-\d", package_name)
+    if m:
+        pkg_query = m.group(1)
+
+    cmd = f"rpm -q --qf '%{{NAME}} %{{EPOCH}}:%{{VERSION}}-%{{RELEASE}}\\n' {pkg_query}"
+    out, err = ssh_exec(ssh_client, cmd)
+    if out and "not installed" not in out.lower():
+        # Return first matching line
+        first = out.splitlines()[0].strip()
+        parts = first.split()
+        if len(parts) >= 2:
+            return True, parts[1]
+        else:
+            return True, ""
+    else:
+        return False, ""
+
+def normalize_pkg_string(pkg_str):
+    """
+    Attempt to extract base package name and version from an RPM-like string.
+    Examples of pkg_str found in Red Hat data: 'openssl-1.1.1k-5.el9'
+    Returns (pkg_base, version_part) where version_part may be '1.1.1k-5.el9' or full 'EPOCH:VERSION-RELEASE'
+    """
+    if not pkg_str:
+        return None, None
+    # If pkg_str already contains space-separated EPOCH:VERSION-RELEASE maybe (rare)
+    # We'll attempt to split name and trailing version by the last '-' followed by digits
+    # This is imperfect but works for typical 'name-version-release' strings.
+    m = re.match(r"^(.+)-((\d+[:])?.+)$", pkg_str)
+    if m:
+        base = m.group(1)
+        version = m.group(2)
+        return base, version
+    # fallback
+    return pkg_str, None
+
+def compare_versions(installed_vs, fixed_vs):
+    """
+    Best-effort comparison:
+     - If either is empty, return 'unknown'
+     - If strings exactly equal -> 'eq'
+     - If installed == 'EPOCH:VERSION-RELEASE' and fixed matches substring -> 'ge' or 'lt' heuristics
+    This is naive; for production use native rpmvercmp via rpmdev-vercmp or python-rpm.
+    Returns one of: 'eq', 'lt', 'gt', 'unknown'
+    """
+    if not installed_vs or not fixed_vs:
+        return "unknown"
+    if installed_vs == fixed_vs:
+        return "eq"
+
+    # numeric-token compare: split by non-alphanum and compare lexicographically where possible
+    def tok(s):
+        return re.findall(r"[0-9]+|[A-Za-z]+", s)
+
+    it = tok(installed_vs)
+    ft = tok(fixed_vs)
+    # try numeric comparison token by token
+    for a, b in zip(it, ft):
+        if a.isdigit() and b.isdigit():
+            ai = int(a); bi = int(b)
+            if ai < bi:
+                return "lt"
+            elif ai > bi:
+                return "gt"
+        else:
+            if a < b:
+                return "lt"
+            elif a > b:
+                return "gt"
+    # if equal up to shorter length, compare lengths
+    if len(it) < len(ft):
+        return "lt"
+    elif len(it) > len(ft):
+        return "gt"
+    return "unknown"
+
+# ---------------------------
+# Main verification logic
+# ---------------------------
+def process_and_verify(old_path, new_path, ssh_info, db_info):
+    # load scans
+    old_cves = load_nessus_cves(old_path)
+    new_cves = load_nessus_cves(new_path)
+    new_found = new_cves - old_cves
+    resolved = old_cves - new_cves
+
+    print(f"Found {len(new_found)} new CVEs, {len(resolved)} resolved CVEs.")
+
+    # connect to DB
+    conn = get_db_conn(db_info['dbname'], db_info['user'], db_info['password'], db_info['host'], db_info['port'])
+
+    # fetch details for all impacted CVEs
+    impacted = set(list(new_found) + list(resolved))
+    cve_details = fetch_cve_rows(conn, impacted)
+
+    # attempt SSH connect
+    try:
+        ssh_client = build_ssh_client(ssh_info['host'], ssh_info['user'], ssh_info.get('key'), ssh_info.get('pass'))
+    except Exception as e:
+        print(f"ERROR: cannot SSH to {ssh_info['host']}: {e}")
+        ssh_client = None
+
+    delta_rows = []
+    ts = datetime.utcnow()
+
+    # handle new CVEs
+    for cve in sorted(new_found):
+        details = cve_details.get(cve, {})
+        fixed_packages = details.get("fixed_packages")  # usually list of package_state entries or None
+        advisory_url = f"https://access.redhat.com/security/cve/{cve}"
+        verification_status = "new"  # default
+
+        # If no fixed packages provided -> no fix in RHDB
+        if not fixed_packages:
+            verification_status = "new"
+        else:
+            # fixed_packages may be list of objects that contain 'package' or 'name' fields
+            # We'll iterate each suggestion and try to map to installed package on VM
+            any_fixed_matched = False
+            any_vulnerable_found = False
+            any_not_installed = True
+            any_unknown = False
+
+            for pkg_entry in fixed_packages:
+                # pkg_entry could be a string or dict; try to extract
+                pkg_field = None
+                if isinstance(pkg_entry, dict):
+                    # Common fields: 'package' (string like 'openssl-1.1.1k-5.el9'), 'package_name'
+                    pkg_field = pkg_entry.get("package") or pkg_entry.get("package_name") or pkg_entry.get("name")
+                elif isinstance(pkg_entry, str):
+                    pkg_field = pkg_entry
+                if not pkg_field:
+                    continue
+
+                pkg_base, fixed_ver = normalize_pkg_string(pkg_field)
+                # If fixed_ver is None, keep pkg_field as best guess
+                if not fixed_ver:
+                    fixed_ver = None
+
+                # Query VM
+                if ssh_client:
+                    try:
+                        installed, installed_ver = get_installed_package_info(ssh_client, pkg_base)
+                    except Exception as e:
+                        print(f"SSH query error for {pkg_base}: {e}")
+                        installed = False
+                        installed_ver = ""
+
+                else:
+                    installed = False
+                    installed_ver = ""
+
+                if installed:
+                    any_not_installed = False
+
+                # Determine status via naive comparison
+                if installed:
+                    if fixed_ver:
+                        cmp = compare_versions(installed_ver, fixed_ver)
+                        if cmp == "eq" or cmp == "gt":
+                            # VM has fixed or newer version
+                            any_fixed_matched = True
+                        elif cmp == "lt":
+                            any_vulnerable_found = True
+                        else:
+                            any_unknown = True
+                    else:
+                        # We can't derive fixed version reliably; if package present then likely vulnerable
+                        any_vulnerable_found = True
+                else:
+                    # not installed on VM
+                    pass
+
+            # Finalize verification_status from flags
+            if any_fixed_matched and not any_vulnerable_found:
+                verification_status = "false_positive"
+            elif any_vulnerable_found:
+                verification_status = "patch_pending"
+            elif any_not_installed and not any_fixed_matched and not any_vulnerable_found:
+                # Nessus flagged CVE but package not installed on VM
+                verification_status = "not_installed"
+            elif any_unknown:
+                verification_status = "unknown"
+            else:
+                # fallback
+                verification_status = "new"
+
+        row = {
+            "cve": cve,
+            "status": "new",
+            "severity": details.get("severity"),
+            "cvss3_score": details.get("cvss3"),
+            "fixed_packages": details.get("fixed_packages"),
+            "advisory_url": advisory_url,
+            "verification_status": verification_status,
+            "scan_timestamp": ts
+        }
+        delta_rows.append(row)
+        # print short
+        print(f"[NEW] {cve} -> verification: {verification_status}")
+
+    # handle resolved CVEs
+    for cve in sorted(resolved):
+        details = cve_details.get(cve, {})
+        advisory_url = f"https://access.redhat.com/security/cve/{cve}"
+        row = {
+            "cve": cve,
+            "status": "resolved",
+            "severity": details.get("severity"),
+            "cvss3_score": details.get("cvss3"),
+            "fixed_packages": details.get("fixed_packages"),
+            "advisory_url": advisory_url,
+            "verification_status": "resolved",
+            "scan_timestamp": ts
+        }
+        delta_rows.append(row)
+        print(f"[RESOLVED] {cve}")
+
+    # insert into DB
+    if delta_rows:
+        try:
+            insert_delta_rows(conn, delta_rows)
+            print(f"Inserted {len(delta_rows)} delta rows into cve_deltas.")
+        except Exception as e:
+            print(f"ERROR inserting delta rows: {e}")
+    else:
+        print("No deltas to insert.")
+
+    # cleanup
+    if ssh_client:
+        ssh_client.close()
+    conn.close()
+
+# ---------------------------
+# CLI entry
+# ---------------------------
+def main():
+    args = parse_args()
+    ssh_info = {
+        "host": args.vm_host,
+        "user": args.vm_user,
+        "key": args.vm_key,
+        "pass": args.vm_pass
+    }
+    db_info = {
+        "dbname": args.db_name,
+        "user": args.db_user,
+        "password": args.db_pass,
+        "host": args.db_host,
+        "port": args.db_port
+    }
+    process_and_verify(args.old, args.new, ssh_info, db_info)
+
+if __name__ == "__main__":
+    main()
+
+How to run
+
+    Ensure DB tables exist (cves & cve_deltas).
+
+    Ensure you can SSH into the VM from the machine running this script.
+
+    Install Python deps:
+
+pip install psycopg2-binary paramiko requests
+
+(we include requests in case you later want to hit APIs)
+4. Run:
+
+python nessus_delta_verify.py \
+  --old nessus_old.json \
+  --new nessus_new.json \
+  --vm-host 10.0.0.5 \
+  --vm-user rheluser \
+  --vm-key /home/me/.ssh/id_rsa \
+  --db-name securitydb \
+  --db-user postgres \
+  --db-pass yourdbpass \
+  --db-host localhost
+
+Next recommendations (to make this robust / production-ready)
+
+    Use rpmdev-vercmp or python-rpm to perform correct rpm version comparisons. You can run rpmdev-vercmp remotely on the VM and parse its exit code to decide <, =, or >.
+
+    If you manage multiple VMs, extend the script to accept a mapping of CVEs → assets found in Nessus (so you can verify package status per asset).
+
+    Store the nessus scan_id or scan_timestamp alongside cve_deltas so you can track which scan the delta refers to.
+
+    Add logging and retries for SSH and DB operations.
+
+    Integrate alerting: send Slack when verification_status is patch_pending for Critical CVEs.
+
+    Consider running verification from a bastion host inside the network for private VMs.
+
+If you want, I can:
+
+    Produce a variant that uses rpmdev-vercmp remotely (safer version comparisons).
+
+    Extend to support multiple target VMs (read from ReportHost asset names in Nessus and verify each).
+
+    Add Slack/email alerting when critical patch_pending items exist.
+
+Which of those would you like next?
+
+
+ChatGPT can make mistakes. Check important info. See Cookie Preferences.
+We use cookies
+
+Some cookies are essential for this site to function and cannot be turned off. We also use cookies and collect and share device identifiers to help us understand how our service performs and is used, and to support our marketing efforts. Learn more in our Cookie Policy. You can update your preferences at any time by clicking ‘Manage Cookies’.
